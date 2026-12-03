@@ -7,8 +7,8 @@ export const CONFIG = {
   photo: "/couple.png", // file inside the /public folder
 
   bride: {
-    name: "Rebecca Sherin Jesudasan",
-    father: "Noel Gerard Jesudasan",
+    name: "Rebecca Sherin",
+    father: "Noel Gerard",
     mother: "Sirikanthi Siriwardhana",
   },
   groom: {
