@@ -26,4 +26,6 @@ export const CONFIG = {
 
   venue: "Grand Silver Ray Hotel",
   mapUrl: "https://maps.app.goo.gl/NnPEJZsLsdid4xx2A?g_st=iw",
+  scriptUrl: "https://script.google.com/macros/s/AKfycbzz0jm-bEqMgPF6lJai4bqgmfJ5MhzPgew6S51_Y16vGRth8LTD53cmnSlSBHbfiJnV/exec",
+  adminPin: "2026"
 };
