@@ -1,139 +1,329 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { CONFIG as C } from "./config.js";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
-
-const PALETTES = [
-  ["#f9c9d6", "#e58ba4"],
-  ["#f7e4a6", "#b98f3f"],
-  ["#e3d2f6", "#a98bd6"],
-  ["#c9e8f5", "#6fb0d3"],
-  ["#ffd9bf", "#ef9467"],
+// Song lives in the /public folder. Default file name: music.mp3
+// (to use another name, add  music: "/yourfile.mp3"  to config.js)
+const MUSIC_SRC = C.music || "/music.mp3";
+const CONFETTI_COLORS = ["#f3de9f", "#d9b45a", "#fff1bd", "#e6a9a0", "#ffffff", "#8fd3c1"];
+const SECTIONS = [
+  ["hero", "Home"],
+  ["families", "Families"],
+  ["date", "Date"],
+  ["venue", "Venue"],
+  ["rsvp", "RSVP"],
 ];
 
-function WingSet() {
+/* ---------- starry night sky (canvas) ---------- */
+function Sky() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    const reduce = window.matchMedia("(prefers-reduced-motion:reduce)").matches;
+    let w = 0, h = 0, dpr = 1, raf = 0, stars = [], shoots = [];
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = cv.width = Math.round(window.innerWidth * dpr);
+      h = cv.height = Math.round(window.innerHeight * dpr);
+      const n = Math.round((window.innerWidth * window.innerHeight) / 9000);
+      stars = Array.from({ length: n }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: (Math.random() * 1.2 + 0.3) * dpr,
+        p: Math.random() * 6.28,
+        s: Math.random() * 0.02 + 0.005,
+        gold: Math.random() < 0.25,
+      }));
+    };
+    const draw = (t) => {
+      ctx.clearRect(0, 0, w, h);
+      for (const s of stars) {
+        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(s.p + t * s.s * 0.06));
+        ctx.fillStyle = s.gold ? "#f3de9f" : "#ffffff";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, 6.283);
+        ctx.fill();
+      }
+      if (!reduce) {
+        if (Math.random() < 0.004 && shoots.length < 2) {
+          shoots.push({ x: w * 0.2 + Math.random() * w * 0.8, y: Math.random() * h * 0.4, vx: -(6 + Math.random() * 4) * dpr, vy: (3 + Math.random() * 3) * dpr, life: 1 });
+        }
+        for (const s of shoots) {
+          ctx.globalAlpha = Math.max(0, s.life);
+          ctx.strokeStyle = "#f3de9f";
+          ctx.lineWidth = 1.6 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y);
+          ctx.lineTo(s.x - s.vx * 6, s.y - s.vy * 6);
+          ctx.stroke();
+          s.x += s.vx; s.y += s.vy; s.life -= 0.018;
+        }
+        shoots = shoots.filter((s) => s.life > 0);
+      }
+      ctx.globalAlpha = 1;
+      if (!reduce) raf = requestAnimationFrame(draw);
+    };
+    resize();
+    draw(0);
+    if (!reduce) raf = requestAnimationFrame(draw);
+    window.addEventListener("resize", resize);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
+  }, []);
   return (
-    <g>
-      <path className="w-up" d="M50 40 C58 6 96 -2 98 24 C99 40 70 46 50 42Z" />
-      <path className="w-lo" d="M50 44 C72 46 92 54 84 69 C76 81 58 68 50 50Z" />
-      <circle className="dot" cx="82" cy="22" r="6" />
-      <circle className="dot" cx="75" cy="62" r="3.8" />
-    </g>
+    <div className="sky" aria-hidden="true">
+      <canvas ref={ref} />
+    </div>
   );
 }
 
-function Butterfly({ p = 0, className = "", style }) {
-  const [a, b] = PALETTES[p % PALETTES.length];
-  return (
-    <svg className={"bfly " + className} viewBox="0 0 100 80" style={{ "--w1": a, "--w2": b, ...style }} aria-hidden="true">
-      <g className="wings">
-        <WingSet />
-        <g transform="translate(100 0) scale(-1 1)">
-          <WingSet />
-        </g>
-      </g>
-      <ellipse cx="50" cy="44" rx="2.4" ry="15" fill="#5b3a45" />
-      <path d="M49 30 Q44 18 40 14 M51 30 Q56 18 60 14" stroke="#5b3a45" strokeWidth="1.2" fill="none" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function Flock() {
+/* ---------- floating sky lanterns ---------- */
+function Lanterns() {
   const items = useMemo(
     () =>
-      Array.from({ length: 9 }, (_, i) => ({
-        p: i,
-        rtl: i % 2 === 1,
-        top: rnd(4, 88),
-        size: rnd(28, 54),
+      Array.from({ length: 9 }, () => ({
+        left: rnd(3, 94),
+        size: rnd(22, 46),
         dur: rnd(24, 40),
-        delay: -rnd(0, 36),
-        amp: rnd(40, 120),
-        wob: rnd(3.5, 6.5),
-        flap: rnd(0.26, 0.42),
+        delay: -rnd(0, 40),
+        sway: rnd(-70, 70) + "px",
       })),
     []
   );
   return (
-    <div className="flock" aria-hidden="true">
-      {items.map((b, i) => (
-        <div key={i} className={"fly" + (b.rtl ? " rtl" : "")} style={{ top: b.top + "vh", animationDuration: b.dur + "s", animationDelay: b.delay + "s" }}>
-          <div className="drift" style={{ "--amp": b.amp + "px", animationDuration: b.wob + "s" }}>
-            <Butterfly p={b.p} style={{ width: b.size, "--flap": b.flap + "s", "--face": b.rtl ? "-90deg" : "90deg" }} />
-          </div>
-        </div>
+    <div className="lanterns" aria-hidden="true">
+      {items.map((l, i) => (
+        <i key={i} className="lantern" style={{ left: l.left + "%", "--s": l.size + "px", "--dur": l.dur + "s", "--del": l.delay + "s", "--sway": l.sway }} />
       ))}
     </div>
   );
 }
 
-function Follower() {
-  const ref = useRef(null);
+/* ---------- gold ring cursor + soft spotlight ---------- */
+function Cursor() {
+  const ring = useRef(null);
+  const spot = useRef(null);
   useEffect(() => {
     if (!window.matchMedia("(pointer:fine)").matches) return;
-    const el = ref.current;
-    if (!el) return;
-    let x = window.innerWidth / 2, y = window.innerHeight / 2, tx = x, ty = y, ang = 0, t = 0, raf;
-    const move = (e) => { tx = e.clientX; ty = e.clientY; el.style.opacity = 1; };
-    const loop = () => {
-      t += 0.06;
-      const dx = tx + 40 - x, dy = ty + 30 - y;
-      x += dx * 0.045; y += dy * 0.045;
-      if (Math.hypot(dx, dy) > 8) {
-        const target = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-        ang += (((target - ang + 540) % 360) - 180) * 0.12;
+    let x = window.innerWidth / 2, y = window.innerHeight / 2, tx = x, ty = y, raf;
+    const move = (e) => {
+      tx = e.clientX; ty = e.clientY;
+      if (ring.current) ring.current.style.opacity = 1;
+      if (spot.current) {
+        spot.current.style.setProperty("--mx", tx + "px");
+        spot.current.style.setProperty("--my", ty + "px");
       }
-      el.style.transform = `translate3d(${x - 22}px,${y - 18 + Math.sin(t) * 6}px,0) rotate(${ang}deg)`;
+    };
+    const over = (e) => {
+      const hot = e.target.closest && e.target.closest("a,button,.btn,input,select,textarea,[role=button]");
+      if (ring.current) ring.current.classList.toggle("hot", !!hot);
+    };
+    const loop = () => {
+      x += (tx - x) * 0.18;
+      y += (ty - y) * 0.18;
+      if (ring.current) ring.current.style.transform = `translate3d(${x - 16}px,${y - 16}px,0)`;
       raf = requestAnimationFrame(loop);
     };
     window.addEventListener("mousemove", move);
+    document.addEventListener("mouseover", over);
     raf = requestAnimationFrame(loop);
-    return () => { window.removeEventListener("mousemove", move); cancelAnimationFrame(raf); };
+    return () => {
+      window.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseover", over);
+      cancelAnimationFrame(raf);
+    };
   }, []);
   return (
-    <div ref={ref} className="follower" aria-hidden="true">
-      <Butterfly p={0} style={{ width: 44, "--flap": ".2s", "--face": "0deg" }} />
-    </div>
+    <>
+      <div ref={spot} className="spot" aria-hidden="true" />
+      <div ref={ring} className="cursor" aria-hidden="true"><i /></div>
+    </>
   );
 }
 
-function Petals() {
+/* ---------- scroll progress bar ---------- */
+function ScrollFx() {
+  const bar = useRef(null);
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        if (bar.current) bar.current.style.transform = `scaleX(${max > 0 ? Math.min(1, window.scrollY / max) : 0})`;
+      });
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return <div className="scrollbar" aria-hidden="true"><i ref={bar} /></div>;
+}
+
+/* ---------- side section dots ---------- */
+function Dots() {
+  const [act, setAct] = useState("hero");
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver(
+      (es) => es.forEach((e) => { if (e.isIntersecting) setAct(e.target.id); }),
+      { rootMargin: "-45% 0px -45% 0px", threshold: 0 }
+    );
+    SECTIONS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
+    return () => io.disconnect();
+  }, []);
+  return (
+    <nav className="dots" aria-label="Sections">
+      {SECTIONS.map(([id, t]) => (
+        <button
+          key={id}
+          data-t={t}
+          aria-label={t}
+          className={act === id ? "on" : ""}
+          onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+        />
+      ))}
+    </nav>
+  );
+}
+
+/* ---------- confetti (gold dust) ---------- */
+function Confetti() {
+  const [on, setOn] = useState(true);
   const items = useMemo(
     () =>
-      Array.from({ length: 22 }, (_, i) => ({
-        gold: i % 4 === 0,
-        left: Math.random() * 100,
-        size: 9 + Math.random() * 12,
-        dur: 9 + Math.random() * 9,
-        delay: -Math.random() * 16,
-        dx: Math.random() * 160 - 80 + "px",
+      Array.from({ length: 70 }, (_, i) => ({
+        left: rnd(0, 100),
+        size: rnd(6, 12),
+        dur: rnd(2.6, 4.8),
+        delay: rnd(0, 0.9),
+        dx: rnd(-140, 140) + "px",
+        rot: rnd(360, 1080) + "deg",
+        c: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        round: i % 3 === 0,
       })),
     []
   );
+  useEffect(() => {
+    const t = setTimeout(() => setOn(false), 6000);
+    return () => clearTimeout(t);
+  }, []);
+  if (!on) return null;
   return (
-    <div className="petals" aria-hidden="true">
-      {items.map((p, i) => (
-        <span
+    <div className="confetti" aria-hidden="true">
+      {items.map((c, i) => (
+        <i
           key={i}
-          className={"petal" + (p.gold ? " gold" : "")}
-          style={{ left: p.left + "%", width: p.size, height: p.size, animationDuration: p.dur + "s", animationDelay: p.delay + "s", "--dx": p.dx }}
+          style={{
+            left: c.left + "%",
+            width: c.size,
+            height: c.round ? c.size : c.size * 0.5,
+            background: c.c,
+            borderRadius: c.round ? "50%" : "2px",
+            animationDuration: c.dur + "s",
+            animationDelay: c.delay + "s",
+            "--dx": c.dx,
+            "--rot": c.rot,
+          }}
         />
       ))}
     </div>
   );
 }
 
-function Reveal({ children, className = "" }) {
+function CountUp({ to }) {
+  const [v, setV] = useState(0);
+  const prev = useRef(0);
+  useEffect(() => {
+    const from = prev.current;
+    const t0 = performance.now();
+    let raf;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / 900);
+      const e = 1 - Math.pow(1 - k, 3);
+      setV(Math.round(from + (to - from) * e));
+      if (k < 1) raf = requestAnimationFrame(step);
+      else prev.current = to;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <>{v}</>;
+}
+
+function Words({ text }) {
+  return String(text || "")
+    .split(" ")
+    .map((w, i) => (
+      <Fragment key={i}>
+        <span className="wd" style={{ "--k": i }}>{w}</span>{" "}
+      </Fragment>
+    ));
+}
+
+function Reveal({ children, className = "", dir = "up" }) {
   const ref = useRef(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el || !("IntersectionObserver" in window)) return setSeen(true);
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold: 0.15 });
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold: 0.12 });
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  return <div ref={ref} className={"reveal " + className + (seen ? " in" : "")}>{children}</div>;
+  return <div ref={ref} className={"reveal d-" + dir + " " + className + (seen ? " in" : "")}>{children}</div>;
+}
+
+function Orn() {
+  return (
+    <div className="orn" aria-hidden="true">
+      <span />
+      <svg viewBox="0 0 24 24"><path d="M12 0l2.4 9.6L24 12l-9.6 2.4L12 24l-2.4-9.6L0 12l9.6-2.4z" /></svg>
+      <span />
+    </div>
+  );
+}
+
+function Head({ eyebrow, title }) {
+  return (
+    <div className="head">
+      <div className="eyebrow">{eyebrow}</div>
+      <h2 className="script gold-text">{title}</h2>
+      <Orn />
+    </div>
+  );
+}
+
+/* ---------- countdown with progress rings ---------- */
+function Ring({ value, max, label, pad }) {
+  const R = 34;
+  const len = 2 * Math.PI * R;
+  const off = len * (1 - Math.min(1, value / max));
+  const id = "g" + label;
+  return (
+    <div className="ring-box">
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#f3de9f" />
+            <stop offset="1" stopColor="#c99a3b" />
+          </linearGradient>
+        </defs>
+        <circle className="trk" cx="40" cy="40" r={R} />
+        <circle className="prg" cx="40" cy="40" r={R} stroke={`url(#${id})`} strokeDasharray={len} strokeDashoffset={off} />
+      </svg>
+      <div className="ring-in">
+        <b key={value} className="pop">{pad ? String(value).padStart(2, "0") : value}</b>
+        <span>{label}</span>
+      </div>
+    </div>
+  );
 }
 
 function Countdown({ target }) {
@@ -143,13 +333,12 @@ function Countdown({ target }) {
   const d = Math.floor(s / 86400); s %= 86400;
   const h = Math.floor(s / 3600); s %= 3600;
   const m = Math.floor(s / 60); s %= 60;
-  const pad = (n) => String(n).padStart(2, "0");
   return (
     <div className="count">
-      <div><b>{d}</b><span>Days</span></div>
-      <div><b>{pad(h)}</b><span>Hours</span></div>
-      <div><b>{pad(m)}</b><span>Mins</span></div>
-      <div><b key={s} className="pop">{pad(s)}</b><span>Secs</span></div>
+      <Ring value={d} max={365} label="Days" />
+      <Ring value={h} max={24} label="Hours" pad />
+      <Ring value={m} max={60} label="Mins" pad />
+      <Ring value={s} max={60} label="Secs" pad />
     </div>
   );
 }
@@ -164,6 +353,21 @@ function Family({ role, p }) {
         <b>{p.father}</b>
         <i>&</i>
         <b>{p.mother}</b>
+      </div>
+    </div>
+  );
+}
+
+function Seg({ label, options, value, onChange }) {
+  return (
+    <div className="seg-wrap">
+      <div className="seg-label">{label}</div>
+      <div className="seg" role="radiogroup" aria-label={label}>
+        {options.map(([v, t]) => (
+          <button type="button" key={v} role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onChange(v)}>
+            {t}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -288,7 +492,7 @@ function AdminPanel({ onExit }) {
               style={{ textAlign: "center", letterSpacing: "0.3em", fontSize: 18 }}
               required
             />
-            {err && <div style={{ color: "#c0392b", fontSize: 13 }}>{err}</div>}
+            {err && <div style={{ color: "#f19a93", fontSize: 13 }}>{err}</div>}
             <button type="submit" className="btn" style={{ justifyContent: "center" }} disabled={loading}>
               {loading ? "Verifying…" : "Unlock Admin Panel"}
             </button>
@@ -315,31 +519,29 @@ function AdminPanel({ onExit }) {
           </div>
         </header>
 
-        {/* Summary Stats */}
         <div className="stat-grid">
           <div className="stat-box card">
             <span>Total Confirmed Guests</span>
-            <b className="gold-text">{stats.totalHeads}</b>
+            <b className="gold-text"><CountUp to={stats.totalHeads} /></b>
             <small>{stats.totalResponses} total responses</small>
           </div>
           <div className="stat-box card">
             <span>Groom's Side</span>
-            <b style={{ color: "var(--ink)" }}>{stats.groomHeads}</b>
+            <b style={{ color: "var(--ink)" }}><CountUp to={stats.groomHeads} /></b>
             <small>Confirmed heads</small>
           </div>
           <div className="stat-box card">
             <span>Bride's Side</span>
-            <b style={{ color: "var(--pink2)" }}>{stats.brideHeads}</b>
+            <b style={{ color: "var(--pink2)" }}><CountUp to={stats.brideHeads} /></b>
             <small>Confirmed heads</small>
           </div>
           <div className="stat-box card">
             <span>Unable to Attend</span>
-            <b style={{ color: "var(--soft)" }}>{stats.declinedCount}</b>
+            <b style={{ color: "var(--soft)" }}><CountUp to={stats.declinedCount} /></b>
             <small>Declined responses</small>
           </div>
         </div>
 
-        {/* Filters */}
         <div className="card" style={{ padding: "20px 24px", marginTop: 20 }}>
           <div className="filter-bar">
             <input
@@ -386,8 +588,8 @@ function AdminPanel({ onExit }) {
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((r) => (
-                    <tr key={r.id}>
+                  filtered.map((r, idx) => (
+                    <tr key={r.id} style={{ "--r": idx }}>
                       <td><b>{r.name}</b></td>
                       <td>{r.phone || "—"}</td>
                       <td><span className="badge side">{r.side}</span></td>
@@ -421,9 +623,12 @@ export default function App() {
   const [open, setOpen] = useState(false);
   const [gone, setGone] = useState(false);
   const audio = useRef(null);
+  const wantMusic = useRef(true); // false once the guest pauses on purpose
   const [playing, setPlaying] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
 
-  // RSVP State
+  const burst = useMemo(() => Array.from({ length: 24 }, (_, i) => ({ a: i * 15, d: rnd(90, 220) })), []);
+
   const [form, setForm] = useState({
     name: "",
     phone: "",
@@ -443,7 +648,41 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // Load approved wishes from Google Sheet
+  // ripple on buttons
+  useEffect(() => {
+    const click = (e) => {
+      const b = e.target.closest && e.target.closest(".btn,.pill-btn");
+      if (!b) return;
+      const r = b.getBoundingClientRect();
+      const d = Math.max(r.width, r.height);
+      const x = e.detail ? e.clientX - r.left : r.width / 2;
+      const y = e.detail ? e.clientY - r.top : r.height / 2;
+      const s = document.createElement("span");
+      s.className = "ripple";
+      s.style.width = s.style.height = d + "px";
+      s.style.left = x - d / 2 + "px";
+      s.style.top = y - d / 2 + "px";
+      b.appendChild(s);
+      setTimeout(() => s.remove(), 700);
+    };
+    document.addEventListener("click", click);
+    return () => document.removeEventListener("click", click);
+  }, []);
+
+  // light that follows the mouse inside panels
+  useEffect(() => {
+    if (!window.matchMedia("(pointer:fine)").matches) return;
+    const move = (e) => {
+      const p = e.target.closest && e.target.closest(".panel");
+      if (!p) return;
+      const r = p.getBoundingClientRect();
+      p.style.setProperty("--px", e.clientX - r.left + "px");
+      p.style.setProperty("--py", e.clientY - r.top + "px");
+    };
+    document.addEventListener("mousemove", move);
+    return () => document.removeEventListener("mousemove", move);
+  }, []);
+
   useEffect(() => {
     if (!C.scriptUrl || C.scriptUrl.includes("COPY")) return;
     fetch(`${C.scriptUrl}?action=public`)
@@ -455,20 +694,63 @@ export default function App() {
   const startMusic = () => {
     const a = audio.current;
     if (!a) return;
+    a.loop = true;
     a.volume = 0;
     a.play().then(() => {
       setPlaying(true);
       let v = 0;
       const t = setInterval(() => { v = Math.min(0.6, v + 0.04); a.volume = v; if (v >= 0.6) clearInterval(t); }, 150);
-    }).catch(() => {});
+    }).catch(() => {
+      // browser blocked it or file not ready: the retry effect below tries again on the next touch/click
+    });
   };
 
   const toggleMusic = () => {
     const a = audio.current;
     if (!a) return;
-    if (a.paused) { a.volume = 0.6; a.play().then(() => setPlaying(true)).catch(() => {}); }
-    else { a.pause(); setPlaying(false); }
+    if (a.paused) {
+      wantMusic.current = true;
+      a.volume = 0.6;
+      a.play().then(() => setPlaying(true)).catch(() => {});
+    } else {
+      wantMusic.current = false;
+      a.pause();
+      setPlaying(false);
+    }
   };
+
+  // If autoplay was blocked, start the song on the guest's next touch/click anywhere
+  useEffect(() => {
+    if (!open || playing) return;
+    const retry = (e) => {
+      if (!wantMusic.current) return;
+      if (e.target.closest && e.target.closest(".music")) return;
+      const a = audio.current;
+      if (a && a.paused) startMusic();
+    };
+    window.addEventListener("pointerdown", retry);
+    window.addEventListener("keydown", retry);
+    return () => {
+      window.removeEventListener("pointerdown", retry);
+      window.removeEventListener("keydown", retry);
+    };
+  }, [open, playing]);
+
+  // Pause when the tab/app goes to the background, resume when it comes back
+  useEffect(() => {
+    if (!open) return;
+    const vis = () => {
+      const a = audio.current;
+      if (!a) return;
+      if (document.hidden) {
+        if (!a.paused) { a.pause(); setPlaying(false); }
+      } else if (wantMusic.current) {
+        a.play().then(() => setPlaying(true)).catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", vis);
+    return () => document.removeEventListener("visibilitychange", vis);
+  }, [open]);
 
   const tap = () => { if (open) return; setOpen(true); startMusic(); setTimeout(() => setGone(true), 2200); };
 
@@ -488,6 +770,7 @@ export default function App() {
         setWishes((prev) => [{ id: Date.now(), name: form.name, side: form.side, wish: form.wish, date: "Just now" }, ...prev]);
       }
       setSubmitted(true);
+      if (form.status === "Attending") setBurstKey((k) => k + 1);
     } catch (err) {
       alert("Could not save RSVP. Please try again.");
     } finally {
@@ -506,93 +789,121 @@ export default function App() {
     );
   }
 
+  const setF = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+  const mono = (C.groomShort || "").charAt(0) + "&" + (C.brideShort || "").charAt(0);
+  const marquee = wishes.length >= 4;
+
   return (
     <>
-      <div className="bg" aria-hidden="true"><i className="b1" /><i className="b2" /><i className="b3" /></div>
-      <Flock />
-      <Petals />
-      {open && <Follower />}
-      <audio ref={audio} src="/music.mp3" loop preload="auto" />
+      <Sky />
+      <Lanterns />
+      {open && <Cursor />}
+      {gone && <ScrollFx />}
+      {gone && <Dots />}
+      {burstKey > 0 && <Confetti key={burstKey} />}
+      <audio ref={audio} src={MUSIC_SRC} loop preload="auto" playsInline />
       {open && (
         <button className={"music" + (playing ? " on" : "")} onClick={toggleMusic} aria-label={playing ? "Mute music" : "Play music"}>
-          {playing ? "♪" : "♪̸"}
+          <span className="vinyl"><i>♪</i></span>
         </button>
       )}
 
-      <div className={"stage" + (gone ? " gone" : "")}>
-        <div className={"env" + (open ? " open" : "")} onClick={tap} role="button" aria-label="Open the invitation">
-          <div className="back" />
-          <div className="letter">
-            <small className="eyebrow">Wedding Invitation</small>
-            <span className="script gold-text">{C.groomShort} & {C.brideShort}</span>
-          </div>
-          <div className="pocket"><i className="l" /><i className="r" /><i className="b" /></div>
-          <div className="flap"><i /></div>
-          <div className="seal"><span className="script">D&R</span></div>
+      {/* ---------- royal gate intro ---------- */}
+      <div className={"gate" + (open ? " open" : "") + (gone ? " gone" : "")} onClick={tap} role="button" aria-label="Open the invitation">
+        <div className="door l"><div className="arch" /></div>
+        <div className="door r"><div className="arch" /></div>
+        <div className="gate-title">
+          <small className="eyebrow">Wedding Invitation</small>
+          <span className="script gold-text">{C.groomShort} & {C.brideShort}</span>
         </div>
-        <div className="hint">{open ? "Opening…" : "Tap the envelope"}</div>
+        <div className="medal"><span className="script">{mono}</span></div>
+        {open && (
+          <div className="burst" aria-hidden="true">
+            {burst.map((b, i) => (
+              <i key={i} style={{ "--a": b.a + "deg", "--d": b.d + "px" }} />
+            ))}
+          </div>
+        )}
+        <div className="gate-hint">{open ? "Welcome" : "Tap to enter"}</div>
       </div>
 
       <main className={"inv" + (gone ? " show" : "")}>
-        <section className="hero">
+        <section id="hero" className="hero">
           {[1, 2, 3, 4, 5, 6].map((n) => <span key={n} className={"tw t" + n}>✦</span>)}
           <div className="eyebrow h-eyebrow" style={{ "--i": 0 }}>You Are Invited to Celebrate</div>
-          <div className="spark gold-text h-spark" style={{ "--i": 1 }}>✦</div>
-          <div className="photo" style={{ "--i": 2 }}><img src={C.photo} alt={C.groomShort + " and " + C.brideShort} /></div>
-          <h1 className="names script gold-text h-names" style={{ "--i": 3 }}>
+          <div className="photo-wrap" style={{ "--i": 1 }}>
+            <div className="ring" />
+            <div className="photo"><img src={C.photo} alt={C.groomShort + " and " + C.brideShort} /></div>
+          </div>
+          <h1 className="names script gold-text" style={{ "--i": 2 }}>
             {C.groomShort}<span className="amp">&</span>{C.brideShort}
           </h1>
-          <p className="intro serif h-intro" style={{ "--i": 4 }}>{C.intro}</p>
+          <p className="intro serif" style={{ "--i": 3 }}><Words text={C.intro} /></p>
+          <div className="hero-date" style={{ "--i": 4 }}>
+            <span />
+            {C.weekday} · {C.month} {C.day}, {C.year}
+            <span />
+          </div>
+          <div className="cue" style={{ "--i": 5 }} aria-hidden="true" />
         </section>
 
-        <div className="grid">
+        <div className="stack">
           <Reveal>
-            <section className="card">
-              <Butterfly className="perch calm" p={0} style={{ "--face": "18deg" }} />
-              <div className="orn"><span /><b className="gold-text">✦</b><span /></div>
-              <Family role="The Groom" p={C.groom} />
-              <div className="divider gold-text">&</div>
-              <Family role="The Bride" p={C.bride} />
+            <section id="families" className="panel">
+              <Head eyebrow="With the blessings of" title="Our Families" />
+              <div className="fam-grid">
+                <Family role="The Groom" p={C.groom} />
+                <div className="fam-amp" aria-hidden="true">
+                  <i />
+                  <span className="script gold-text">&</span>
+                  <i />
+                </div>
+                <Family role="The Bride" p={C.bride} />
+              </div>
             </section>
           </Reveal>
 
-          <Reveal>
-            <section className="card dateCard">
-              <Butterfly className="perch calm" p={2} style={{ "--face": "-16deg" }} />
-              <h2 className="script gold-text">Save the Date</h2>
-              <div className="eyebrow">{C.weekday}</div>
+          <Reveal dir="zoom">
+            <section id="date" className="panel">
+              <Head eyebrow={C.weekday} title="Save the Date" />
               <div className="bigdate">
-                <span className="serif">{C.month}</span>
+                <span className="side-txt">{C.month}</span>
+                <i />
                 <b className="gold-text">{C.day}</b>
-                <span className="serif">{C.year}</span>
+                <i />
+                <span className="side-txt">{C.year}</span>
               </div>
-              <div className="time">🕘 {C.timeText}</div>
+              <div className="time">✦ {C.timeText} ✦</div>
               <Countdown target={C.dateISO} />
             </section>
           </Reveal>
 
-          <Reveal className="span2">
-            <section className="card venueCard">
-              <Butterfly className="perch calm" p={1} style={{ "--face": "14deg" }} />
-              <div className="venueText">
+          <Reveal dir="left">
+            <section id="venue" className="panel venue-wrap">
+              <div className="radar" aria-hidden="true">
+                <i /><i /><i />
+                <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" /></svg>
+              </div>
+              <div className="venue-info">
+                <div className="eyebrow">Celebrating at</div>
                 <h2 className="script gold-text">Wedding Venue</h2>
                 <div className="venue serif">{C.venue}</div>
+                <a className="btn" href={C.mapUrl} target="_blank" rel="noopener noreferrer">
+                  <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" /></svg>
+                  View on Google Maps
+                </a>
               </div>
-              <a className="btn" href={C.mapUrl} target="_blank" rel="noopener noreferrer">📍 View Location on Google Maps</a>
             </section>
           </Reveal>
 
-          {/* RSVP & GUEST WISHES SECTION */}
-          <Reveal className="span2">
-            <section className="card rsvpCard">
-              <Butterfly className="perch calm" p={4} style={{ "--face": "-12deg" }} />
-              <div className="eyebrow">Kindly Respond</div>
-              <h2 className="script gold-text">RSVP & Blessings</h2>
+          <Reveal>
+            <section id="rsvp" className="panel">
+              <Head eyebrow="Kindly Respond" title="RSVP & Blessings" />
 
               {submitted ? (
                 <div className="rsvp-done">
-                  <div style={{ fontSize: 36 }}>💌</div>
-                  <h3 className="serif" style={{ fontSize: 28, margin: "6px 0" }}>Thank You, {form.name}!</h3>
+                  <div style={{ fontSize: 40 }}>💌</div>
+                  <h3 className="serif" style={{ fontSize: 30, margin: "6px 0" }}>Thank You, {form.name}!</h3>
                   <p style={{ color: "var(--soft)", fontSize: 14 }}>Your response has been recorded in our guest list.</p>
                   <button className="pill-btn" style={{ marginTop: 14 }} onClick={() => setSubmitted(false)}>
                     Submit Another Response
@@ -601,80 +912,74 @@ export default function App() {
               ) : (
                 <form className="rsvp-form" onSubmit={submitRSVP}>
                   <div className="form-row">
-                    <input
-                      type="text"
-                      className="inp"
-                      placeholder="Your Full Name *"
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
-                      required
-                    />
-                    <input
-                      type="tel"
-                      className="inp"
-                      placeholder="WhatsApp / Phone Number"
-                      value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    />
+                    <div className="fld">
+                      <input type="text" className="inp" placeholder=" " value={form.name} onChange={(e) => setF("name")(e.target.value)} required />
+                      <label>Your Full Name *</label>
+                    </div>
+                    <div className="fld">
+                      <input type="tel" className="inp" placeholder=" " value={form.phone} onChange={(e) => setF("phone")(e.target.value)} />
+                      <label>WhatsApp / Phone Number</label>
+                    </div>
                   </div>
 
-                  <div className="form-row">
-                    <select className="inp" value={form.side} onChange={(e) => setForm({ ...form, side: e.target.value })}>
-                      <option value="Groom's Side">Groom's Side ({C.groomShort})</option>
-                      <option value="Bride's Side">Bride's Side ({C.brideShort})</option>
-                      <option value="Both">Friends of Both</option>
-                    </select>
+                  <Seg
+                    label="I'm a guest of"
+                    value={form.side}
+                    onChange={setF("side")}
+                    options={[["Groom's Side", C.groomShort], ["Bride's Side", C.brideShort], ["Both", "Friends of Both"]]}
+                  />
 
-                    <select className="inp" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                      <option value="Attending">Joyfully Attending</option>
-                      <option value="Not Attending">Regretfully Unable to Attend</option>
-                    </select>
-                  </div>
+                  <Seg
+                    label="Will you join us?"
+                    value={form.status}
+                    onChange={setF("status")}
+                    options={[["Attending", "Joyfully Attending"], ["Not Attending", "Regretfully Unable"]]}
+                  />
 
                   {form.status === "Attending" && (
                     <div className="form-row">
-                      <select className="inp" value={form.guests} onChange={(e) => setForm({ ...form, guests: Number(e.target.value) })}>
-                        <option value={1}>1 Guest</option>
-                        <option value={2}>2 Guests</option>
-                        <option value={3}>3 Guests</option>
-                        <option value={4}>4 Guests</option>
-                        <option value={5}>5 Guests</option>
-                      </select>
-
-                      <select className="inp" value={form.meal} onChange={(e) => setForm({ ...form, meal: e.target.value })}>
-                        <option value="Standard">Standard Menu</option>
-                        <option value="Vegetarian">Vegetarian</option>
-                        <option value="Halal">Halal</option>
-                      </select>
+                      <div className="seg-wrap">
+                        <div className="seg-label">Guests</div>
+                        <div className="step">
+                          <button type="button" aria-label="Fewer guests" onClick={() => setF("guests")(Math.max(1, form.guests - 1))}>−</button>
+                          <b>{form.guests}</b>
+                          <button type="button" aria-label="More guests" onClick={() => setF("guests")(Math.min(5, form.guests + 1))}>+</button>
+                        </div>
+                      </div>
+                      <Seg
+                        label="Meal"
+                        value={form.meal}
+                        onChange={setF("meal")}
+                        options={[["Standard", "Standard"], ["Vegetarian", "Vegetarian"], ["Halal", "Halal"]]}
+                      />
                     </div>
                   )}
 
-                  <textarea
-                    className="inp"
-                    rows="3"
-                    placeholder="Write a warm wish or blessing for the couple…"
-                    value={form.wish}
-                    onChange={(e) => setForm({ ...form, wish: e.target.value })}
-                  />
+                  <div className="fld">
+                    <textarea className="inp" rows="3" placeholder=" " value={form.wish} onChange={(e) => setF("wish")(e.target.value)} />
+                    <label>Write a warm wish or blessing for the couple…</label>
+                  </div>
 
                   <button type="submit" className="btn" style={{ justifyContent: "center" }} disabled={submitting}>
-                    {submitting ? "Saving to Guest List…" : "✨ Confirm RSVP & Send Wish"}
+                    {submitting ? "Saving to Guest List…" : "Confirm RSVP & Send Wish"}
                   </button>
                 </form>
               )}
 
               {wishes.length > 0 && (
                 <div className="wishes-wall">
-                  <div className="eyebrow" style={{ marginBottom: 14 }}>Wishes from Loved Ones ({wishes.length})</div>
-                  <div className="wishes-list">
-                    {wishes.map((w) => (
-                      <div key={w.id} className="wish-item">
-                        <p>“{w.wish}”</p>
-                        <div>
-                          <b>{w.name}</b> <span>• {w.side}</span>
+                  <div className="eyebrow" style={{ marginBottom: 16 }}>Wishes from Loved Ones ({wishes.length})</div>
+                  <div className={"marquee" + (marquee ? " run" : "")}>
+                    <div className="track" style={{ "--t": Math.max(30, wishes.length * 7) + "s" }}>
+                      {(marquee ? [...wishes, ...wishes] : wishes).map((w, i) => (
+                        <div key={w.id + "-" + i} className="wish-item">
+                          <p>“{w.wish}”</p>
+                          <div>
+                            <b>{w.name}</b> <span>• {w.side}</span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
@@ -683,7 +988,9 @@ export default function App() {
         </div>
 
         <Reveal>
+          <div className="foot-line" aria-hidden="true" />
           <div className="foot script gold-text">We can’t wait to celebrate with you</div>
+          <div className="heart-beat" aria-hidden="true">♥</div>
           <div style={{ textAlign: "center", marginTop: 18 }}>
             <a href="#admin" onClick={(e) => { e.preventDefault(); window.location.hash = "admin"; setIsAdmin(true); }} className="admin-dot" title="Couple Admin Panel">
               ✦ Couple Login
