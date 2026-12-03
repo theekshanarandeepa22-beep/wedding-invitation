@@ -1,10 +1,109 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { CONFIG as C } from "./config.js";
 
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+/* wing colours: [light, deep] */
+const PALETTES = [
+  ["#f9c9d6", "#e58ba4"],
+  ["#f7e4a6", "#b98f3f"],
+  ["#e3d2f6", "#a98bd6"],
+  ["#c9e8f5", "#6fb0d3"],
+  ["#ffd9bf", "#ef9467"],
+];
+
+function WingSet() {
+  return (
+    <g>
+      <path className="w-up" d="M50 40 C58 6 96 -2 98 24 C99 40 70 46 50 42Z" />
+      <path className="w-lo" d="M50 44 C72 46 92 54 84 69 C76 81 58 68 50 50Z" />
+      <circle className="dot" cx="82" cy="22" r="6" />
+      <circle className="dot" cx="75" cy="62" r="3.8" />
+    </g>
+  );
+}
+
+function Butterfly({ p = 0, className = "", style }) {
+  const [a, b] = PALETTES[p % PALETTES.length];
+  return (
+    <svg className={"bfly " + className} viewBox="0 0 100 80" style={{ "--w1": a, "--w2": b, ...style }} aria-hidden="true">
+      <g className="wings">
+        <WingSet />
+        <g transform="translate(100 0) scale(-1 1)">
+          <WingSet />
+        </g>
+      </g>
+      <ellipse cx="50" cy="44" rx="2.4" ry="15" fill="#5b3a45" />
+      <path d="M49 30 Q44 18 40 14 M51 30 Q56 18 60 14" stroke="#5b3a45" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/* butterflies drifting across the whole page */
+function Flock() {
+  const items = useMemo(
+    () =>
+      Array.from({ length: 9 }, (_, i) => ({
+        p: i,
+        rtl: i % 2 === 1,
+        top: rnd(4, 88),
+        size: rnd(28, 54),
+        dur: rnd(24, 40),
+        delay: -rnd(0, 36),
+        amp: rnd(40, 120),
+        wob: rnd(3.5, 6.5),
+        flap: rnd(0.26, 0.42),
+      })),
+    []
+  );
+  return (
+    <div className="flock" aria-hidden="true">
+      {items.map((b, i) => (
+        <div key={i} className={"fly" + (b.rtl ? " rtl" : "")} style={{ top: b.top + "vh", animationDuration: b.dur + "s", animationDelay: b.delay + "s" }}>
+          <div className="drift" style={{ "--amp": b.amp + "px", animationDuration: b.wob + "s" }}>
+            <Butterfly p={b.p} style={{ width: b.size, "--flap": b.flap + "s", "--face": b.rtl ? "-90deg" : "90deg" }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* one butterfly that follows the mouse (desktop only) */
+function Follower() {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!window.matchMedia("(pointer:fine)").matches) return;
+    const el = ref.current;
+    if (!el) return;
+    let x = window.innerWidth / 2, y = window.innerHeight / 2, tx = x, ty = y, ang = 0, t = 0, raf;
+    const move = (e) => { tx = e.clientX; ty = e.clientY; el.style.opacity = 1; };
+    const loop = () => {
+      t += 0.06;
+      const dx = tx + 40 - x, dy = ty + 30 - y;
+      x += dx * 0.045; y += dy * 0.045;
+      if (Math.hypot(dx, dy) > 8) {
+        const target = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+        ang += (((target - ang + 540) % 360) - 180) * 0.12;
+      }
+      el.style.transform = `translate3d(${x - 22}px,${y - 18 + Math.sin(t) * 6}px,0) rotate(${ang}deg)`;
+      raf = requestAnimationFrame(loop);
+    };
+    window.addEventListener("mousemove", move);
+    raf = requestAnimationFrame(loop);
+    return () => { window.removeEventListener("mousemove", move); cancelAnimationFrame(raf); };
+  }, []);
+  return (
+    <div ref={ref} className="follower" aria-hidden="true">
+      <Butterfly p={0} style={{ width: 44, "--flap": ".2s", "--face": "0deg" }} />
+    </div>
+  );
+}
+
 function Petals() {
   const items = useMemo(
     () =>
-      Array.from({ length: 26 }, (_, i) => ({
+      Array.from({ length: 22 }, (_, i) => ({
         gold: i % 4 === 0,
         left: Math.random() * 100,
         size: 9 + Math.random() * 12,
@@ -98,7 +197,10 @@ export default function App() {
 
   return (
     <>
+      <div className="bg" aria-hidden="true"><i className="b1" /><i className="b2" /><i className="b3" /></div>
+      <Flock />
       <Petals />
+      {open && <Follower />}
       <audio ref={audio} src="/music.mp3" loop preload="auto" />
       {open && (
         <button className={"music" + (playing ? " on" : "")} onClick={toggleMusic} aria-label={playing ? "Mute music" : "Play music"}>
@@ -123,45 +225,52 @@ export default function App() {
       <main className={"inv" + (gone ? " show" : "")}>
         <section className="hero">
           {[1, 2, 3, 4, 5, 6].map((n) => <span key={n} className={"tw t" + n}>✦</span>)}
-          <div className="eyebrow">You Are Invited to Celebrate</div>
-          <div className="spark gold-text">✦</div>
-          <div className="photo"><img src={C.photo} alt={C.groomShort + " and " + C.brideShort} /></div>
-          <h1 className="names script gold-text">
+          <div className="eyebrow h-eyebrow" style={{ "--i": 0 }}>You Are Invited to Celebrate</div>
+          <div className="spark gold-text h-spark" style={{ "--i": 1 }}>✦</div>
+          <div className="photo" style={{ "--i": 2 }}><img src={C.photo} alt={C.groomShort + " and " + C.brideShort} /></div>
+          <h1 className="names script gold-text h-names" style={{ "--i": 3 }}>
             {C.groomShort}<span className="amp">&amp;</span>{C.brideShort}
           </h1>
-          <p className="intro serif">{C.intro}</p>
+          <p className="intro serif h-intro" style={{ "--i": 4 }}>{C.intro}</p>
         </section>
 
-        <Reveal>
-          <section className="card">
-            <div className="orn"><span /><b className="gold-text">✦</b><span /></div>
-            <Family role="The Groom" p={C.groom} />
-            <div className="divider gold-text">&amp;</div>
-            <Family role="The Bride" p={C.bride} />
-          </section>
-        </Reveal>
+        <div className="grid">
+          <Reveal>
+            <section className="card">
+              <Butterfly className="perch calm" p={0} style={{ "--face": "18deg" }} />
+              <div className="orn"><span /><b className="gold-text">✦</b><span /></div>
+              <Family role="The Groom" p={C.groom} />
+              <div className="divider gold-text">&amp;</div>
+              <Family role="The Bride" p={C.bride} />
+            </section>
+          </Reveal>
 
-        <Reveal>
-          <section className="card dateCard">
-            <h2 className="script gold-text">Save the Date</h2>
-            <div className="eyebrow">{C.weekday}</div>
-            <div className="bigdate">
-              <span className="serif">{C.month}</span>
-              <b className="gold-text">{C.day}</b>
-              <span className="serif">{C.year}</span>
-            </div>
-            <div className="time">🕘 {C.timeText}</div>
-            <Countdown target={C.dateISO} />
-          </section>
-        </Reveal>
+          <Reveal>
+            <section className="card dateCard">
+              <Butterfly className="perch calm" p={2} style={{ "--face": "-16deg" }} />
+              <h2 className="script gold-text">Save the Date</h2>
+              <div className="eyebrow">{C.weekday}</div>
+              <div className="bigdate">
+                <span className="serif">{C.month}</span>
+                <b className="gold-text">{C.day}</b>
+                <span className="serif">{C.year}</span>
+              </div>
+              <div className="time">🕘 {C.timeText}</div>
+              <Countdown target={C.dateISO} />
+            </section>
+          </Reveal>
 
-        <Reveal>
-          <section className="card">
-            <h2 className="script gold-text">Wedding Venue</h2>
-            <div className="venue serif">{C.venue}</div>
-            <a className="btn" href={C.mapUrl} target="_blank" rel="noopener noreferrer">📍 View Location on Google Maps</a>
-          </section>
-        </Reveal>
+          <Reveal className="span2">
+            <section className="card venueCard">
+              <Butterfly className="perch calm" p={1} style={{ "--face": "14deg" }} />
+              <div className="venueText">
+                <h2 className="script gold-text">Wedding Venue</h2>
+                <div className="venue serif">{C.venue}</div>
+              </div>
+              <a className="btn" href={C.mapUrl} target="_blank" rel="noopener noreferrer">📍 View Location on Google Maps</a>
+            </section>
+          </Reveal>
+        </div>
 
         <Reveal>
           <div className="foot script gold-text">We can’t wait to celebrate with you</div>
